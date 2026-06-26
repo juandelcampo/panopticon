@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PANOPTICON</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body, html { 
+            width: 100%; height: 100%; background-color: #000; overflow: hidden; 
+            user-select: none; font-family: 'Courier New', Courier, monospace;
+        }
+        
+        /* === PANTALLA DE INICIO === */
+        #intro { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; 
+            display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            z-index: 9999; transition: opacity 2.5s ease-in-out; padding: 40px;
+        }
+        .intro-container { 
+            max-width: 800px; 
+            line-height: 1.8; 
+            text-align: left; 
+        }
+        .intro-text { color: #666; font-size: 0.9rem; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 40px; }
+        .intro-action { color: #888; font-size: 0.8rem; letter-spacing: 6px; transition: color 0.5s ease; text-transform: uppercase; }
+        .ready-pulse { animation: pulse 2s infinite ease-in-out; color: #bbb; cursor: pointer; }
+
+        /* === PANTALLA DE LA CITA INTERMEDIA === */
+        #quote-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 9998; opacity: 0; display: none; transition: opacity 2.5s ease-in-out;
+            padding: 40px;
+        }
+        .quote-container { max-width: 750px; line-height: 2; text-align: right; font-family: 'Times New Roman', Times, serif; }
+        .quote-text { color: #777; font-size: 1.2rem; letter-spacing: 1px; font-style: italic; margin-bottom: 25px; }
+        .quote-author { color: #444; font-size: 0.85rem; letter-spacing: 4px; text-transform: uppercase; font-family: 'Courier New', Courier, monospace; }
+
+        /* === COLD OPEN: PANTALLA DEL TÍTULO === */
+        #title-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            background: #000; z-index: 45; 
+            display: none; opacity: 0; transition: opacity 4s ease-in-out; 
+            align-items: center; justify-content: center;
+        }
+        #title-screen h1 {
+            color: #fff; font-family: 'Courier New', Courier, monospace; 
+            font-size: 2.5rem; letter-spacing: 15px; font-weight: normal;
+            text-transform: uppercase; text-shadow: 0 0 15px rgba(255,255,255,0.3);
+        }
+
+        /* === CONTENEDOR PRINCIPAL === */
+        #main-container {
+            position: absolute; width: 100%; height: 100%; top: 0; left: 0;
+            opacity: 0; transition: opacity 4s ease-in-out; 
+        }
+
+        #focus-wrapper {
+            position: absolute; width: 100%; height: 100%; top: 0; left: 0;
+            transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.5s ease;
+            filter: contrast(165%) saturate(45%) brightness(0.55) sepia(15%);
+            transform: perspective(1000px) scale(1.01);
+        }
+        #focus-wrapper.focused {
+            transform: perspective(1000px) scale(1.05);
+            filter: contrast(190%) saturate(35%) brightness(0.48) sepia(18%);
+        }
+
+        /* === CAPAS DE VIDEO === */
+        .layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; overflow: hidden; background-color: #000;
+        }
+        .front { z-index: 10; opacity: 1; transition: opacity 24s ease-in-out; }
+        .back { z-index: 5; opacity: 1; } 
+        .fade-out { opacity: 0; }
+
+        .video-animator { 
+            position: absolute; width: 854px; height: 480px; top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(2.65); transform-origin: center center; 
+        }
+        iframe { width: 100%; height: 100%; border: none; pointer-events: none; }
+
+        .move-zoom-in { animation: softZoomIn 60s linear forwards; }
+        .move-zoom-out { animation: softZoomOut 60s linear forwards; }
+        @keyframes softZoomIn { 0% { transform: translate(-50%, -50%) scale(2.65); } 100% { transform: translate(-50%, -50%) scale(2.85); } }
+        @keyframes softZoomOut { 0% { transform: translate(-50%, -50%) scale(2.85); } 100% { transform: translate(-50%, -50%) scale(2.65); } }
+
+        /* === OVERLAYS === */
+        .fisheye-dome {
+            position: absolute; width: 100%; height: 100%; top: 0; left: 0; z-index: 50; pointer-events: none;
+            background: radial-gradient(circle at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.35) 85%, rgba(0,0,0,0.8) 100%);
+            box-shadow: inset 0 0 80px rgba(0,0,0,0.85);
+        }
+
+        .micro-scanlines {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 51; pointer-events: none; opacity: 0.10;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,1) 3px, rgba(0,0,0,1) 4px);
+        }
+
+        .hidden-audio { display: none; }
+        @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div id="intro" onclick="iniciarExperiencia()">
+        <div class="intro-container">
+            <div class="intro-text">
+                ESTA ES UNA MÁQUINA DE VISIÓN AUTOMATIZADA.<br>
+                CIENTOS DE CÁMARAS GLOBALES TRANSMITIENDO EN TIEMPO REAL.<br>
+                UNA VENTANA ABIERTA AL PANÓPTICO CONTEMPORÁNEO.<br>
+                EL MUNDO DATIFICADO DESDE MÚLTIPLES COORDENADAS.<br><br>
+                EL MONTAJE HA SIDO DELEGADO A UN PROCESO CIEGO.<br>
+                LA MÁQUINA DECIDE DÓNDE MIRAR Y CUÁNDO APARTAR LA VISTA.<br><br>
+                NO HAY CLÍMAX NI DESENLACE. SÓLO EL FLUJO DEL PRESENTE.<br>
+                CADA REPRODUCCIÓN ES UNA ANOMALÍA IRREPETIBLE.<br>
+                UN EVENTO EFÍMERO QUE DESAPARECERÁ AL CERRAR LA PANTALLA.
+            </div>
+            <div id="action-text" class="intro-action">[ CARGANDO SISTEMA... ]</div>
+        </div>
+    </div>
+
+    <div id="quote-screen">
+        <div class="quote-container">
+            <div class="quote-text" id="quote-text-element"></div>
+            <div class="quote-author" id="quote-author-element"></div>
+        </div>
+    </div>
+
+    <div id="title-screen">
+        <h1>PANOPTICON</h1>
+    </div>
+
+    <div id="main-container">
+        <div id="focus-wrapper">
+            <div id="layer-A" class="layer front">
+                <div class="video-animator"><div id="playerA"></div></div>
+            </div>
+            <div id="layer-B" class="layer back">
+                <div class="video-animator"><div id="playerB"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="fisheye-dome"></div>
+    <div class="micro-scanlines"></div>
+
+    <div class="hidden-audio">
+        <div id="audio-musica"></div>
+        <div id="audio-narrador"></div>
+    </div>
+
+    <script>
+        var tag = document.createElement('script');
+        tag.src = "https://www.youtube.com/iframe_api";
+        var firstScriptTag = document.getElementsByTagName('script')[0];
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+        var playerA, playerB, audioMusica, audioNarrador;
+        var recursosListos = 0;
+        var totalRecursos = 4; 
+        
+        var playlistIds = [];
+        var fallbackIds = ['V_YMEK2M5zE', '2X9eJF1nLIY', 'F109TZt3nRc', '7Nn7NZI_LN4', '1EiC9bvVGnk', 'y60wDzZt8yg']; 
+        var currentIndex = 0;
+        var activeLayer = 'A'; 
+        var systemStarted = false;
+        
+        var isFirstTransition = true;
+        var isFirstVideoStarted = false; // Variable para controlar el delay inicial
+
+        var audioMusicaArrancado = false;
+        var audioMusicaFadedIn = false;
+        var trackMusicaElegido = '';
+
+        const cinematics = ['move-zoom-in', 'move-zoom-out'];
+        const focusWrapper = document.getElementById('focus-wrapper');
+
+        // ==========================================
+        // CARGA DEL DICCIONARIO JSON
+        // ==========================================
+        let diccionario = null;
+        fetch('diccionario.json')
+            .then(response => response.json())
+            .then(data => {
+                diccionario = data;
+                console.log("Diccionario de citas cargado correctamente.");
+            })
+            .catch(error => console.error("Error al cargar el diccionario:", error));
+
+        document.addEventListener('mousedown', () => { if (systemStarted) focusWrapper.classList.add('focused'); });
+        document.addEventListener('mouseup', () => { focusWrapper.classList.remove('focused'); });
+        document.addEventListener('mouseleave', () => { focusWrapper.classList.remove('focused'); });
+
+        function checkReady() {
+            recursosListos++;
+            if (recursosListos === totalRecursos) {
+                let actionText = document.getElementById('action-text');
+                actionText.innerText = "[ CLIC PARA INICIAR ]";
+                actionText.classList.add('ready-pulse');
+            }
+        }
+
+        function onYouTubeIframeAPIReady() {
+            let options = { playerVars: { 'controls': 0, 'disablekb': 1, 'fs': 0, 'rel': 0, 'modestbranding': 1, 'iv_load_policy': 3, 'vq': 'large' } };
+
+            playerA = new YT.Player('playerA', {
+                playerVars: { ...options.playerVars, 'listType': 'playlist', 'list': 'PLAJswIkKd130' },
+                events: { 'onReady': onPlayerReady, 'onStateChange': onPlayerAStateChange, 'onError': onPlayerError }
+            });
+
+            playerB = new YT.Player('playerB', {
+                playerVars: options.playerVars,
+                events: { 'onReady': onPlayerReady, 'onError': onPlayerError }
+            });
+
+            audioMusica = new YT.Player('audio-musica', {
+                playerVars: { 'controls': 0, 'autoplay': 0, 'listType': 'playlist', 'list': 'PLFeT216HN8UM' },
+                events: { 'onReady': checkReady, 'onStateChange': onAudioMusicaStateChange }
+            });
+
+            audioNarrador = new YT.Player('audio-narrador', {
+                videoId: '4vIQON2fDWM', playerVars: { 'controls': 0, 'autoplay': 0 }, events: { 'onReady': checkReady }
+            });
+        }
+
+        function onPlayerReady(event) {
+            event.target.mute();
+            checkReady();
+        }
+
+        function onPlayerError(event) {
+            let fallido = event.target;
+            if (playlistIds.length === 0) playlistIds = fallbackIds;
+            if (currentIndex >= playlistIds.length) { shuffleArray(playlistIds); currentIndex = 0; }
+            
+            fallido.loadVideoById({ videoId: playlistIds[currentIndex] });
+            fallido.playVideo(); 
+            currentIndex++;
+        }
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function applyRandomMovement(layerId) {
+            let animator = document.querySelector('#layer-' + layerId + ' .video-animator');
+            if(!animator) return;
+            animator.className = 'video-animator';
+            let randomMove = cinematics[Math.floor(Math.random() * cinematics.length)];
+            void animator.offsetWidth; 
+            animator.classList.add(randomMove);
+        }
+
+        // ==========================================
+        // LÓGICA DE VIDEO INICIAL Y RETRASO
+        // ==========================================
+        function onPlayerAStateChange(event) {
+            // 1. Cuando la API recupera la playlist
+            if (playlistIds.length === 0 && event.data === YT.PlayerState.PLAYING) {
+                let list = event.target.getPlaylist();
+                if (list && list.length > 0) {
+                    playlistIds = [...list];
+                    shuffleArray(playlistIds);
+                    
+                    // Aquí forzamos nuestro video de apertura en lugar de uno aleatorio
+                    let videoApertura = 'mS5u8YkTTFk'; 
+                    event.target.loadVideoById({ videoId: videoApertura });
+                    
+                    // No avanzamos el currentIndex, así el próximo video sí saldrá de la playlist
+                    currentIndex = 0; 
+                    console.log("%c🎥 [ENLAZANDO CÁMARA MAESTRA]: https://www.youtube.com/watch?v=" + videoApertura, "color: #00ff00; font-weight: bold;");
+                }
+            } 
+            // 2. Cuando el video maestro empieza a reproducirse, le restamos 120 segundos
+            else if (!isFirstVideoStarted && playlistIds.length > 0 && event.data === YT.PlayerState.PLAYING) {
+                isFirstVideoStarted = true;
+                
+                let tiempoReal = event.target.getCurrentTime();
+                event.target.seekTo(Math.max(0, tiempoReal - 120), true);
+                
+                console.log("%c⏳ [APLICANDO RETRASO: -120 SEGUNDOS DEL TIEMPO REAL]", "color: #00ffff; font-style: italic; font-weight: bold;");
+            }
+        }
+
+        function fadeInAudio(player, targetVolume, duration) {
+            player.setVolume(0);
+            let currentVolume = 0;
+            let intervalTime = 50; 
+            let steps = duration / intervalTime;
+            let volumeStep = targetVolume / steps;
+
+            let fadeTimer = setInterval(() => {
+                currentVolume += volumeStep;
+                if (currentVolume >= targetVolume) {
+                    player.setVolume(targetVolume);
+                    clearInterval(fadeTimer);
+                } else {
+                    player.setVolume(Math.floor(currentVolume));
+                }
+            }, intervalTime);
+        }
+
+        function onAudioMusicaStateChange(event) {
+            if (!audioMusicaArrancado && event.data === YT.PlayerState.PLAYING) {
+                audioMusicaArrancado = true;
+                let list = event.target.getPlaylist();
+                
+                if (list && list.length > 0) {
+                    let randomIndex = Math.floor(Math.random() * list.length);
+                    trackMusicaElegido = list[randomIndex];
+                    
+                    event.target.mute(); 
+                    event.target.loadVideoById({ videoId: trackMusicaElegido });
+                } else {
+                    event.target.unMute();
+                    fadeInAudio(event.target, 90, 8000);
+                }
+            } 
+            else if (audioMusicaArrancado && !audioMusicaFadedIn && event.data === YT.PlayerState.PLAYING) {
+                audioMusicaFadedIn = true;
+                event.target.unMute();
+                fadeInAudio(event.target, 90, 8000); 
+            }
+            else if (audioMusicaArrancado && event.data === YT.PlayerState.ENDED) {
+                event.target.playVideo(); 
+            }
+        }
+
+        function ejecutarSecuenciaCitas() {
+            if (diccionario && diccionario.citas && diccionario.citas.length > 0) {
+                let citaElegida = diccionario.citas[Math.floor(Math.random() * diccionario.citas.length)];
+                document.getElementById('quote-text-element').innerText = citaElegida.texto;
+                document.getElementById('quote-author-element').innerText = citaElegida.autor;
+            }
+
+            let introScreen = document.getElementById('intro');
+            introScreen.style.opacity = '0'; 
+            
+            setTimeout(() => {
+                introScreen.style.display = 'none';
+                
+                let quoteScreen = document.getElementById('quote-screen');
+                quoteScreen.style.display = 'flex';
+                void quoteScreen.offsetWidth;
+                quoteScreen.style.opacity = '1'; 
+                
+                setTimeout(() => {
+                    quoteScreen.style.opacity = '0'; 
+                    
+                    setTimeout(() => {
+                        quoteScreen.style.display = 'none';
+                        
+                        let mainContainer = document.getElementById('main-container');
+                        mainContainer.style.opacity = '1';
+                        
+                        applyRandomMovement('A');
+                        scheduleNextVideo();
+                    }, 2500); 
+                }, 10000); 
+            }, 2500); 
+        }
+
+        function scheduleNextVideo() {
+            let pureWatchTime = Math.floor(Math.random() * 3000) + 2000; 
+            let bufferTime = 8000; 
+            
+            setTimeout(() => { preloadHiddenVideo(); }, pureWatchTime);
+            setTimeout(() => { triggerCrossfade(); }, pureWatchTime + bufferTime);
+        }
+
+        function preloadHiddenVideo() {
+            let backPlayer = (activeLayer === 'A') ? playerB : playerA;
+            
+            if (playlistIds.length === 0) playlistIds = fallbackIds;
+            if (currentIndex >= playlistIds.length) { shuffleArray(playlistIds); currentIndex = 0; }
+
+            backPlayer.loadVideoById({ videoId: playlistIds[currentIndex] });
+            backPlayer.mute();
+            backPlayer.playVideo(); 
+            
+            currentIndex++;
+        }
+
+        function triggerCrossfade() {
+            let frontLayer = document.getElementById('layer-' + activeLayer);
+            let backLayerId = (activeLayer === 'A') ? 'B' : 'A';
+            let backLayer = document.getElementById('layer-' + backLayerId);
+
+            let newPlayer = (activeLayer === 'A') ? playerB : playerA;
+            let oldPlayer = (activeLayer === 'A') ? playerA : playerB;
+
+            if (isFirstTransition) {
+                isFirstTransition = false;
+                let titleScreen = document.getElementById('title-screen');
+                titleScreen.style.display = 'flex';
+                void titleScreen.offsetWidth; 
+                
+                titleScreen.style.opacity = '1'; 
+
+                setTimeout(() => {
+                    backLayer.classList.remove('back');
+                    backLayer.classList.add('front');
+                    frontLayer.classList.remove('front', 'fade-out');
+                    frontLayer.classList.add('back');
+                    
+                    oldPlayer.pauseVideo();
+                    activeLayer = backLayerId;
+                    applyRandomMovement(activeLayer); 
+                    
+                    console.log("%c🎥 [CÁMARA ENLAZADA]: " + newPlayer.getVideoUrl(), "color: #00ff00;");
+
+                    titleScreen.style.opacity = '0';
+                    
+                    setTimeout(() => {
+                        titleScreen.style.display = 'none';
+                        scheduleNextVideo(); 
+                    }, 4000); 
+                }, 7000); 
+
+            } else {
+                frontLayer.classList.add('fade-out');
+                applyRandomMovement(backLayerId);
+
+                setTimeout(() => {
+                    backLayer.classList.remove('back');
+                    backLayer.classList.add('front');
+                    frontLayer.classList.remove('front', 'fade-out');
+                    frontLayer.classList.add('back');
+
+                    oldPlayer.pauseVideo(); 
+                    activeLayer = backLayerId;
+
+                    console.log("%c🎥 [CÁMARA ENLAZADA]: " + newPlayer.getVideoUrl(), "color: #00ff00;");
+
+                    scheduleNextVideo();
+                }, 24000); 
+            }
+        }
+
+        function iniciarExperiencia() {
+            if (recursosListos < totalRecursos || systemStarted) return; 
+            systemStarted = true;
+
+            let actionText = document.getElementById('action-text');
+            actionText.classList.remove('ready-pulse');
+            actionText.innerText = "[ ENLAZANDO CÁMARAS... ]";
+            
+            playerA.mute();
+            playerA.playVideo(); 
+
+            audioMusica.mute();
+            audioMusica.playVideo();
+            
+            audioNarrador.playVideo();
+            audioNarrador.setVolume(50); 
+
+            ejecutarSecuenciaCitas();
+        }
+    </script>
+</body>
+</html>
